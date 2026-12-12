@@ -7,6 +7,8 @@
 //                                   or your Claude's attach_mac). No claim step: the line has its owner.
 //   node phoneline.mjs claim        show the claim link again (until the room has an owner)
 //   node phoneline.mjs status       room, owner, runner, apps, last log lines
+//   node phoneline.mjs connections  the web pages connected to your Claude now, as an Ask Notch card with a Cut button
+//                                   for each (--list: print them instead; cut <id>: cut one)
 //   node phoneline.mjs apps [allow <app> --origin <site> [--tool t] [--act t] [--approve-jobs] [--auto] | deny <app>]
 //   node phoneline.mjs uninstall [--forget]
 //
@@ -21,7 +23,7 @@
 // Env: PHONELINE_RELAY (default https://phoneline.dev), PHONELINE_HOME (default ~/.phoneline), PHONELINE_NO_OPEN=1.
 // Flags for setup: --no-service (don't install the login service; run `node ~/.phoneline/runner.mjs kit` yourself),
 // --no-open, --wait <seconds> (how long to wait for the claim, default 120), --name "<runner name>".
-import { spawnSync, execSync } from 'node:child_process';
+import { spawn, spawnSync, execSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, chmodSync, readdirSync } from 'node:fs';
 import { homedir, hostname, platform } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -268,10 +270,94 @@ async function dial() {
   if (r.data.runner_online === false) say('! The runner on this Mac is not online, so the page can\'t run anything yet. Check it with: phoneline status (setup starts it again).');
 }
 
+// ---- connections: what is connected to this Claude right now, and Cut --------------------------------------------
+// The list comes from the relay with this Mac's runner login (the relay lets a line's owner or its runner list and cut
+// web pages, nothing else). It shows as an Ask Notch card (the mod's own card, helper/card.js): one line per page with
+// its name, real site, app, when it connected and last ran, and a Cut option for each. Cut takes effect at once: the
+// relay deletes the page's key, closes its socket and stops its running job. Without Ask Notch (or with it off) the
+// list is printed instead, and `connections cut <id>` cuts one.
+const PER_CARD = 4; // pages on one card; more get a "Next" option
+export const ago = (t, now = Date.now()) => { if (!t) return 'never'; const m = Math.round((now - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+const hostOf = (o) => { try { return new URL(o).host; } catch { return String(o); } };
+export const connLine = (c, now = Date.now()) => `${c.name} · ${hostOf(c.origin)}${c.app ? ` · ${c.app}` : ''} · connected ${ago(c.connected_at, now)} · last ran ${ago(c.last_ran, now)}${c.running ? ' · running now' : c.online ? ' · on now' : ''}`;
+// Pure: the connected pages -> one Ask Notch card (from page `from`), and what each option does
+export function connectionsCard(list, from = 0, cfg = {}, now = Date.now()) {
+  const shown = list.slice(from, from + PER_CARD), more = list.length - from - shown.length;
+  const options = shown.map((c) => ({ label: `Cut ${c.name}`, detail: `${hostOf(c.origin)}${c.app ? ` · ${c.app}` : ''} · last ran ${ago(c.last_ran, now)}` }));
+  const acts = shown.map((c) => ({ act: 'cut', id: c.id }));
+  if (more > 0) { options.push({ label: `Next ${more}` }); acts.push({ act: 'next' }); }
+  options.push({ label: list.length === 1 ? 'Keep it' : 'Keep all', recommended: true }); acts.push({ act: 'keep' });
+  const head = list.length === 1 ? '1 page is connected to your Claude' : `${list.length} pages are connected to your Claude`;
+  return { spec: { title: 'Connected pages', question: `${head}\n${shown.map((c) => connLine(c, now)).join('\n')}`, options, at: cfg.at || 'notch', source: 'Phone Line', timeout: 90, session: 'phoneline-connections' }, acts };
+}
+function notchCard() {
+  if (process.env.PHONELINE_NOTCH_CARD) return { cmd: [process.execPath, process.env.PHONELINE_NOTCH_CARD], cwd: process.cwd() }; // tests: a stand-in card
+  if (platform() !== 'darwin' || process.env.PHONELINE_NO_NOTCH) return null;
+  const base = join(homedir(), '.claude/plugins/cache/ask-notch/ask-notch'), sem = (v) => v.split('.').map((x) => Number(x) || 0);
+  try {
+    const v = readdirSync(base).filter((d) => existsSync(join(base, d, 'helper', 'card.js'))).sort((a, b) => { const x = sem(a), y = sem(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; }).pop();
+    return v ? { cmd: ['/usr/bin/osascript', '-l', 'JavaScript', 'helper/card.js'], cwd: join(base, v) } : null;
+  } catch { return null; }
+}
+function notchCfg() {
+  try { const dir = join(homedir(), '.claude/plugins/store'); const f = readdirSync(dir).find((n) => /^ask-notch_.*\.json$/.test(n)); return { on: true, at: 'notch', ...(f ? read(join(dir, f))?.cfg : null) }; } catch { return { on: true, at: 'notch' }; }
+}
+const showCard = (card, spec) => new Promise((ok) => {
+  const child = spawn(card.cmd[0], card.cmd.slice(1), { cwd: card.cwd, stdio: ['pipe', 'pipe', 'ignore'] });
+  let out = '';
+  const t = setTimeout(() => child.kill('SIGTERM'), (spec.timeout + 15) * 1000);
+  child.stdout.on('data', (d) => { out += d; });
+  child.on('error', () => { clearTimeout(t); ok(null); });
+  child.on('close', () => { clearTimeout(t); const line = out.trim().split('\n').pop(); try { ok(line ? JSON.parse(line) : null); } catch { ok(null); } });
+  child.stdin.end(JSON.stringify(spec));
+});
+async function connections() {
+  const pair = readPair(); if (!pair) fail('no room on this Mac yet. Run: setup');
+  RELAY = (pair.relay || RELAY).replace(/\/+$/, '');
+  const load = async () => {
+    const r = await api(`/r/${pair.room}/connections`, { token: pair.token }).catch(() => ({ status: 0, data: { message: `could not reach ${RELAY}` } }));
+    if (r.status === 401) fail('this Mac\'s runner was removed from its line. Run: uninstall --forget, then setup again.');
+    if (r.status === 404) fail('this relay is older than connections; nothing to show yet.');
+    if (r.status !== 200) fail(String(r.data?.message || `the relay said ${r.status}`).replace(/^\w+: /, ''));
+    // on now first, then the latest to connect
+    return (r.data.connections || []).sort((a, b) => (b.online - a.online) || (b.connected_at - a.connected_at));
+  };
+  const cut = async (id) => {
+    const r = await api(`/r/${pair.room}/connections/cut`, { method: 'POST', token: pair.token, json: { member_id: id } }).catch(() => ({ status: 0, data: { message: `could not reach ${RELAY}` } }));
+    if (r.status !== 200) { say(`✗ Not cut: ${String(r.data?.message || r.status).replace(/^\w+: /, '')}`); return false; }
+    say(`✓ Cut ${r.data.name} (${hostOf(r.data.origin)}).${r.data.stopped ? ` Stopped ${r.data.stopped === 1 ? 'its running job' : `${r.data.stopped} jobs`}.` : ''} It can't reach your Claude any more.`);
+    return true;
+  };
+  if (argv[0] === 'cut') {
+    const id = argv[1]; if (!id) fail('usage: connections cut <id>   (ids are in: connections --list)');
+    process.exitCode = (await cut(id)) ? 0 : 1; return;
+  }
+  let list = await load();
+  if (!list.length) return say('No web page is connected to your Claude.');
+  const card = argv.includes('--list') ? null : notchCard(), cfg = notchCfg();
+  if (!card || !cfg.on) {
+    say(list.length === 1 ? '1 page is connected to your Claude:' : `${list.length} pages are connected to your Claude:`);
+    for (const c of list) say(`  ${connLine(c)}   id ${c.id}`);
+    if (!argv.includes('--list')) say(card ? 'Ask Notch is off, so this is the list. To cut one: connections cut <id>' : 'Ask Notch is not installed, so this is the list. To cut one: connections cut <id>');
+    return;
+  }
+  for (let from = 0, cuts = 0; ;) {
+    const v = connectionsCard(list, from, cfg);
+    const r = await showCard(card, v.spec);
+    const i = r && !r.cancelled && !r.typed ? (Number.isInteger(r.index) ? r.index : v.spec.options.findIndex((o) => o.label === r.answer)) : -1;
+    const a = v.acts[i];
+    if (!a || a.act === 'keep') { say(cuts ? `${list.length} still connected.` : `Nothing cut. ${list.length === 1 ? '1 page stays' : `${list.length} pages stay`} connected:`); for (const c of list) say(`  ${connLine(c)}`); return; }
+    if (a.act === 'next') { from += PER_CARD; continue; }
+    if (await cut(a.id)) cuts++;
+    list = await load(); from = 0;
+    if (!list.length) return say('No web page is connected to your Claude now.');
+  }
+}
+
 const cmd = process.argv[2] || 'setup';
 argv.shift();
-const run = { setup, claim, status, apps, uninstall, dial }[cmd];
+const run = { setup, claim, status, apps, uninstall, dial, connections }[cmd];
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  if (!run) fail(`unknown command "${cmd}". Try: setup, claim, status, apps, uninstall, dial`);
+  if (!run) fail(`unknown command "${cmd}". Try: setup, claim, status, apps, uninstall, dial, connections`);
   await run();
 }
