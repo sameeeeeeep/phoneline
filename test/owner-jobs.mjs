@@ -108,6 +108,7 @@ ok(/allowed StructuredOutput,ToolSearch api-key/.test(runs().at(-1)) && /app-rul
 const logLine = msgs.find((m) => m.from.id === ME && !m.to_id && m.text.startsWith(`${KIT_TAGS.log} `) && m.text.includes(ref));
 ok(!!logLine && JSON.parse(logLine.text.slice(KIT_TAGS.log.length + 1)).app === "claude-artifacts", "the owner's room shows the job, as claude-artifacts");
 
+ok(!msgs.some((m) => m.from.id === ME && !m.to_id && /Say hello/.test(m.text)), "its prompt is in no message the rest of the room can read");
 ref = sendJob("own1", { prompt: "Shape it", schema: { type: "object", properties: { plain: { type: "string" } } } });
 a = await answer(ref, "own1");
 ok(a?.ok === true && typeof a.output?.plain === "string", "with a schema, the answer carries the JSON", a);

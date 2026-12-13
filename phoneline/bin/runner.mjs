@@ -1559,7 +1559,7 @@ async function kitJob(s, job, { cwd, model, ev, finish, log, approveJob, raise, 
   const timeoutMs = Math.min(pol.timeout_s, mj?.timeout_s || KIT.maxTimeoutS, kitNum(b.timeout_s, pol.timeout_s, 5, KIT.maxTimeoutS)) * 1000;
   job.app = pol.app; if (mj) job.job = mj.id;
   if (pol.approve_jobs) {
-    log(job, 'waiting', mj ? { job: mj.id, what: mj.what } : { prompt: clip(prompt, 400) });
+    log(job, 'waiting', mj ? { job: mj.id, what: mj.what } : job.own ? {} : { prompt: clip(prompt, 400) });
     // a published job shows what the site says it does and the inputs, never a page-written description; all of it,
     // or the job is refused (the owner can't allow what they can't see)
     const fields = mj ? [['App', job.app], ['Job', `${mj.id}: ${mj.what}`], ...Object.entries(vals)] : null;
@@ -1569,7 +1569,8 @@ async function kitJob(s, job, { cwd, model, ev, finish, log, approveJob, raise, 
   }
   say(`kit ${job.ref}: ${job.app}${mj ? `/${mj.id}` : ''} on ${job.origin} (${pol.known ? 'set up' : 'not set up: no tools'}; tools ${pol.tools.join(', ') || 'none'}; asks for ${pol.acts.join(', ') || 'nothing'}) "${clip(mj ? mj.what : prompt, 80)}"`);
   ev(job, { kind: 'started', app: job.app, job: mj?.id, tools: pol.tools, acts: pol.acts, labels: Object.fromEntries([...pol.tools, ...pol.acts].map((t) => [t, kitToolLabel(t)])) });
-  log(job, 'started', mj ? { job: mj.id, what: mj.what, tools: pol.tools, acts: pol.acts } : { prompt: clip(prompt, 400), tools: pol.tools, acts: pol.acts });
+  // the job log is read by every member of the room; an owner job's prompt is the owner's own, so it stays out of it
+  log(job, 'started', mj ? { job: mj.id, what: mj.what, tools: pol.tools, acts: pol.acts } : job.own ? { tools: pol.tools, acts: pol.acts } : { prompt: clip(prompt, 400), tools: pol.tools, acts: pol.acts });
   // the text as it is written, in batches (the room takes 30 messages a minute from this runner)
   let buf = '', deltas = false, lastTool = 0, toolNext = null;
   const used = {}; // tool name -> calls, the visible ones (not the built-in StructuredOutput/ToolSearch)
