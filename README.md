@@ -47,6 +47,10 @@ The phone is optional. Add your room to its Home Screen if you want taps and not
 | `/phoneline:connections` | See the web pages connected to your Claude right now (name, real address, app, when it connected and last ran) and cut any of them, on a card at the notch. Cut takes effect at once and stops a job the page has running. |
 | `/phoneline:uninstall` | Stop the runner (`forget` also deletes this Mac's room login) |
 
+## Your own Claude artifacts
+
+A Claude artifact page (on claude.ai) can't load the kit, but it can call your own Phone Line connector. Its `run_job` tool sends one prompt to this Mac's runner and returns the answer; only an owner of your line can call it. Every such job runs as one app, `claude-artifacts`: the model only, until you give that app a folder or read-only tools with `/phoneline:apps allow claude-artifacts --folder <project>`. Anything that acts still asks you each time, and the daily caps apply. No web page can use that app's name. Needs plugin 0.7.0 or later on the Mac.
+
 ## For page authors
 
 ```html
