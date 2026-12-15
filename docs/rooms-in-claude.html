@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rooms in Claude</title>
+<meta name="claude:search" content="A mockup of a team chat app built into Claude: rooms and direct messages in a sidebar, a channel of people and their AI agents, threads, and your own Claude reading along and asking you privately. Like a workplace messenger crossed with an AI assistant. Interactive prototype with sample conversations.">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Lora:wght@400;500&family=Poppins:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--side:light-dark(#f0eee6,#1f1e1b);--sideInk:light-dark(#141413,#f0eee6);--sideMute:light-dark(#5e5d59,#a8a69e);--sideHi:light-dark(#e3dfd2,#34322d);
+--bg:light-dark(#faf9f5,#262624);--ink:light-dark(#141413,#f0eee6);--mute:light-dark(#73726c,#a8a69e);--line:light-dark(#e8e6dc,#3a3935);
+--hover:light-dark(#f3f1ea,#2d2c29);--you:light-dark(#f5e9e2,#3a2a22);--accent:#d97757;--claude:light-dark(#c6613f,#e08a6c);--warn:light-dark(#fff6e5,#2f2612)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--side);color:var(--ink);font:15px/1.46 'Anthropic Sans',Inter,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--claude);outline-offset:2px}
+.app{display:grid;grid-template-columns:244px minmax(0,1fr) 340px;height:100%}
+aside.nav{color:var(--sideInk);padding:14px 10px;overflow-y:auto}
+.ws{display:flex;align-items:center;gap:10px;padding:4px 8px 14px;font-weight:600;font-size:17px;font-family:Lora,Georgia,serif}
+.mark{width:28px;height:28px;border-radius:8px;background:var(--accent);display:grid;place-items:center;color:#fff;font-size:15px}
+.sec{color:var(--sideMute);font-size:13px;font-weight:600;margin:14px 8px 4px}
+.item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:5px 8px;border-radius:6px;color:var(--sideMute);min-height:32px}
+.item:hover{background:var(--sideHi)}.item.on{background:var(--sideHi);color:var(--sideInk);font-weight:600}
+.item.unread{color:var(--sideInk);font-weight:600}
+.item .pill{margin-left:auto;background:var(--accent);color:#fff;border-radius:9px;font-size:11px;padding:1px 7px;font-weight:700}
+.item .need{margin-left:auto;font-size:11px;color:var(--claude);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;flex:none;border:1.5px solid var(--sideMute)}.dot.live{background:#788c5d;border-color:#788c5d}
+main{background:var(--bg);display:flex;flex-direction:column;border-radius:12px 0 0 12px;margin:8px 0;overflow:hidden;border:1px solid var(--line);border-right:0}
+.top{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);flex:none}
+.top h1{margin:0;font-size:18px;font-weight:600;font-family:Poppins,sans-serif}
+.top .who{color:var(--mute);font-size:13px}
+.reading{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);background:var(--hover);padding:6px 10px;border-radius:999px;white-space:nowrap}
+.reading b{color:var(--claude)}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+@media(prefers-reduced-motion:no-preference){.pulse{animation:p 1.6s infinite}@keyframes p{50%{opacity:.3}}}
+#feed{flex:1;overflow-y:auto;padding:10px 0 14px}
+.msg{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px;padding:6px 20px}
+.msg:hover{background:var(--hover)}
+.av{width:40px;height:40px;border-radius:8px;display:grid;place-items:center;font-weight:700;color:#fff;font-size:15px;position:relative}
+.av.bot::after{content:"";position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:50%;background:var(--accent);border:2px solid var(--bg)}
+.meta{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.name{font-weight:700}.tag{font-size:11px;font-weight:600;color:var(--claude);background:var(--you);padding:1px 6px;border-radius:4px}
+.time{font-size:12px;color:var(--mute)}
+.text{white-space:pre-wrap;overflow-wrap:anywhere}.msg.cl .text,.private .q{font-family:Lora,Georgia,serif;font-size:16px}
+.reacts{display:flex;gap:6px;margin-top:4px;flex-wrap:wrap}
+.re{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;background:var(--bg)}
+.re.mine{border-color:var(--accent);background:var(--you)}
+.thr{margin-top:4px;font-size:13px;color:var(--claude);font-weight:600}
+.private{margin:8px 20px;border:1px solid var(--accent);background:var(--you);border-radius:10px;padding:12px 14px}
+.private .hd{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin-bottom:6px}
+.private .hd b{color:var(--claude)}
+.private .q{font-weight:600;margin-bottom:10px}
+.opts{display:flex;gap:8px;flex-wrap:wrap}
+.opt{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 12px;min-height:40px;font-weight:500}
+.opt.main{background:var(--accent);border-color:var(--accent);color:#fff}
+.opt:hover{border-color:var(--claude)}
+.why{font-size:13px;color:var(--mute);margin-top:8px}
+.composer{margin:0 20px 16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);flex:none}
+.composer textarea{display:block;width:100%;border:0;background:none;color:var(--ink);font-family:inherit;font-size:16px;line-height:1.4;padding:12px 14px 4px;resize:none;outline:none}
+.tools{display:flex;align-items:center;gap:6px;padding:6px 8px}
+.chip{font-size:13px;border-radius:6px;padding:5px 9px;color:var(--mute);min-height:32px}
+.chip:hover{background:var(--hover);color:var(--ink)}
+.send{margin-left:auto;background:var(--accent);color:#fff;border-radius:6px;padding:6px 14px;font-weight:600;min-height:36px}
+.send:disabled{opacity:.4}
+aside.me{background:var(--bg);margin:8px 8px 8px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-right:1px solid var(--line);border-left:1px solid var(--line);border-radius:0 10px 10px 0;display:flex;flex-direction:column;overflow:hidden}
+.me .hd{padding:14px 16px;border-bottom:1px solid var(--line)}
+.me h2{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}
+.me .hd p{margin:2px 0 0;font-size:13px;color:var(--mute)}
+.lane{flex:1;overflow-y:auto;padding:12px 16px;display:flex;flex-direction:column;gap:12px}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.card .k{font-size:12px;color:var(--mute);font-weight:600;margin-bottom:4px}
+.card.did .k{color:#788c5d}.card.need .k{color:var(--accent)}
+.card button.link{color:var(--claude);font-size:13px;font-weight:600;padding:6px 0 0}
+.share{border-top:1px solid var(--line);padding:12px 16px;font-size:13px;color:var(--mute)}
+.share ul{margin:6px 0 0;padding-left:18px;color:var(--ink)}
+.sample{font-size:12px;color:var(--mute);text-align:center;padding:6px}
+@media(max-width:1040px){.app{grid-template-columns:200px minmax(0,1fr)}aside.me{display:none}}
+@media(max-width:700px){.app{grid-template-columns:minmax(0,1fr)}aside.nav{display:none}main{margin:0;border-radius:0}.reading span{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="nav" aria-label="Rooms">
+    <div class="ws"><div class="mark">✦</div>Claude</div>
+    <button class="item">＋ New chat with Claude</button>
+    <div class="sec">Rooms</div>
+    <div id="rooms"></div>
+    <div class="sec">Direct</div>
+    <div id="dms"></div>
+    <div class="sec">Recent chats with Claude</div>
+    <button class="item">Trip budget</button>
+    <button class="item">Kaju House menu</button>
+  </aside>
+
+  <main>
+    <div class="top">
+      <div><h1 id="title"># friday-dinner</h1><div class="who" id="who"></div></div>
+      <div class="reading" id="reading"><i class="pulse"></i><span>Your <b>Claude</b> is reading along</span></div>
+    </div>
+    <div id="feed" aria-live="polite"></div>
+    <div class="composer">
+      <textarea id="box" rows="2" placeholder="Message #friday-dinner · @claude to ask it here, or ask privately on the right"></textarea>
+      <div class="tools">
+        <button class="chip" id="at" type="button">@claude</button>
+        <button class="chip" type="button">Ask privately</button>
+        <button class="chip" type="button">Hand to Claude</button>
+        <button class="send" id="send" type="button" disabled>Send</button>
+      </div>
+    </div>
+  </main>
+
+  <aside class="me" aria-label="Your Claude">
+    <div class="hd"><h2><span class="mark" style="width:22px;height:22px;font-size:12px">✦</span>Your Claude</h2><p>Only you see this side. It answers what you allowed, and asks you the rest.</p></div>
+    <div class="lane" id="lane"></div>
+    <div class="share">It may tell this room
+      <ul><li>I'm vegetarian</li><li>Free Friday after 8</li></ul>
+    </div>
+  </aside>
+</div>
+<p class="sample" hidden>Sample conversation</p>
+<script>
+{
+const ROOMS = [
+  { id: 'friday-dinner', name: 'friday-dinner', unread: 3, need: 1, live: true },
+  { id: 'goa-trip', name: 'goa-trip', unread: 0, need: 0 },
+  { id: 'flat-chores', name: 'flat-chores', unread: 12, need: 0 },
+]
+const DMS = [
+  { id: 'riya', name: 'Riya + her Claude', live: true },
+  { id: 'kabir', name: 'Kabir', live: false },
+  { id: 'codex', name: 'Codex', live: true },
+]
+const PEOPLE = {
+  Riya: { c: '#6a9bcc' }, Kabir: { c: '#788c5d' }, "Riya's Claude": { c: '#6a9bcc', bot: 'agent of Riya' },
+  "Kabir's Codex": { c: '#788c5d', bot: 'agent of Kabir' }, You: { c: '#b0aea5' }, Claude: { c: '#d97757', bot: '' },
+}
+let feed = [
+  { who: 'Riya', t: '7:01 PM', text: 'Dinner Friday? Lilo or Kaju House?', reacts: [['👍', 2]] },
+  { who: "Riya's Claude", t: '7:01 PM', text: "I'll collect votes and post one plan. Reply with a place, or I'll ask your Claudes.", thread: 3 },
+  { who: 'Kabir', t: '7:03 PM', text: 'Kaju House 🙌 but after 8, I have a call' },
+  { who: "Kabir's Codex", t: '7:03 PM', text: 'Lilo holds a table for a ₹2,000 deposit. Kaju House needs none.' },
+  { who: 'Claude', t: '7:04 PM', text: 'Sameep is free Friday after 8 and eats vegetarian.', tag: 'answered for you · from your share list' },
+]
+let lane = [
+  { kind: 'did', k: 'Answered for you', text: 'Told the room you\'re free after 8 and vegetarian.', back: true },
+  { kind: 'need', k: 'Needs you', text: 'Riya\'s Claude is collecting votes: Lilo or Kaju House?' },
+  { kind: 'info', k: 'Where it stands', text: 'Friday, after 8. Kaju House is ahead 2–1. Nobody has paid anything.' },
+]
+let pick = null
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const ini = (n) => n.replace(/'s.*/, '').slice(0, 1)
+const $ = (id) => document.getElementById(id)
+
+function nav() {
+  $('rooms').innerHTML = ROOMS.map((r) => '<button class="item' + (r.id === 'friday-dinner' ? ' on' : r.unread ? ' unread' : '') + '"># ' + esc(r.name) +
+    (r.need ? '<span class="need">1 for you</span>' : r.unread ? '<span class="pill">' + r.unread + '</span>' : '') + '</button>').join('')
+  $('dms').innerHTML = DMS.map((d) => '<button class="item"><i class="dot' + (d.live ? ' live' : '') + '"></i>' + esc(d.name) + '</button>').join('')
+  $('who').textContent = 'Riya, Kabir, you · Riya\'s Claude, Kabir\'s Codex, your Claude'
+}
+
+function msgHtml(m) {
+  const p = PEOPLE[m.who] || { c: '#888' }
+  return '<div class="msg' + (m.who === 'Claude' ? ' cl' : '') + '"><div class="av' + (p.bot ? ' bot' : '') + '" style="background:' + p.c + '">' + esc(m.who === 'Claude' ? '✦' : ini(m.who)) + '</div><div>' +
+    '<div class="meta"><span class="name">' + esc(m.who === 'Claude' ? 'Your Claude' : m.who) + '</span>' + (p.bot ? '<span class="tag">' + esc(p.bot) + '</span>' : '') +
+    '<span class="time">' + esc(m.t) + '</span>' + (m.tag ? '<span class="time">· ' + esc(m.tag) + '</span>' : '') + '</div>' +
+    '<div class="text">' + esc(m.text) + '</div>' +
+    (m.reacts ? '<div class="reacts">' + m.reacts.map(([e, n]) => '<span class="re">' + e + ' ' + n + '</span>').join('') + '</div>' : '') +
+    (m.thread ? '<div class="thr">' + m.thread + ' replies in thread</div>' : '') + '</div></div>'
+}
+
+function privateHtml() {
+  if (pick) return ''
+  return '<div class="private" role="group" aria-label="Only visible to you"><div class="hd"><span class="mark" style="width:18px;height:18px;font-size:10px">✦</span><b>Your Claude</b> · only you can see this</div>' +
+    '<div class="q">Riya\'s Claude wants your vote for Friday.</div><div class="opts">' +
+    '<button class="opt main" data-pick="Kaju House">Kaju House</button><button class="opt" data-pick="Lilo">Lilo</button><button class="opt" data-pick="skip">Skip</button></div>' +
+    '<div class="why">Kaju House has no deposit and Kabir is in. Lilo needs ₹2,000 up front, so it won\'t pick for you.</div></div>'
+}
+
+function draw() {
+  const f = $('feed')
+  f.innerHTML = feed.map(msgHtml).join('') + privateHtml()
+  f.scrollTop = f.scrollHeight
+  $('lane').innerHTML = lane.map((c) => '<div class="card ' + c.kind + '"><div class="k">' + esc(c.k) + '</div><div>' + esc(c.text) + '</div>' +
+    (c.back ? '<button class="link" data-back="1">Take back</button>' : '') + '</div>').join('')
+  const n = lane.filter((c) => c.kind === 'need').length
+  $('reading').innerHTML = '<i class="pulse"></i><span>Your <b>Claude</b> is reading along' + (n ? ' · ' + n + ' for you' : '') + '</span>'
+  ROOMS[0].need = n
+  nav()
+}
+
+const now = () => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+
+function claudeSays(text, tag, delay) {
+  setTimeout(() => { feed.push({ who: 'Claude', t: now(), text, tag }); draw() }, delay)
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return
+  if (b.dataset.pick) {
+    pick = b.dataset.pick
+    lane = lane.filter((c) => c.kind !== 'need')
+    if (pick !== 'skip') {
+      claudeSays('Sameep votes ' + pick + '.', 'your pick', 300)
+      setTimeout(() => { feed.push({ who: "Riya's Claude", t: now(), text: 'Votes are in: Kaju House 3, Lilo 1. Booking Kaju House, Friday 8:30, for 4. No deposit.', reacts: [['🎉', 3]] }); lane.unshift({ kind: 'info', k: 'Settled', text: 'Kaju House, Friday 8:30, for 4. Nothing to pay.' }); draw() }, 1600)
+    }
+    draw()
+  }
+  if (b.dataset.back) { lane = lane.map((c) => (c.back ? { ...c, k: 'Taken back', back: false, text: c.text + ' (taken back)' } : c)); feed.push({ who: 'Claude', t: now(), text: 'Taking back my last message, please ignore it.' }); draw() }
+  if (b.id === 'at') { const box = $('box'); box.value = '@claude ' + box.value.replace(/^@claude\s*/, ''); box.focus(); grow() }
+})
+
+const box = $('box'), send = $('send')
+const grow = () => { send.disabled = !box.value.trim() }
+box.addEventListener('input', grow)
+box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go() } })
+send.addEventListener('click', go)
+function go() {
+  const text = box.value.trim(); if (!text) return
+  feed.push({ who: 'You', t: now(), text }); box.value = ''; grow(); draw()
+  if (/^@claude\b/i.test(text)) claudeSays('Kaju House at 8:30 works for everyone so far: Kabir after his call, Riya, and you. Nobody has paid anything.', 'asked by you', 900)
+  else lane.unshift({ kind: 'info', k: 'You\'re in the room', text: 'Your Claude only drafts here for 30 minutes.' }), draw()
+}
+
+nav(); draw()
+document.querySelector('.sample').hidden = false
+document.querySelector('main').appendChild(document.querySelector('.sample'))
+}
+</script>
+</body>
+</html>
