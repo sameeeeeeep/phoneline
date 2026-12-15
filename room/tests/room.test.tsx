@@ -125,7 +125,7 @@ test('the pane is a chat window: an empty room invites a hello, and the text box
   const sent = engine(on, { on: true, me: 'Sameep' }, [])
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
-    expect((await ui.find({ type: 'Text', text: /No messages yet/ }))?.text).toBe('No messages yet. Say hi below.')
+    expect((await ui.find({ type: 'Text', text: /No messages yet/ }))?.text).toMatch(/^No messages yet\. Say hi below/)
     expect(await ui.find({ key: 'pane:say' })).toBeTruthy()
     await ui.unmount()
   }
@@ -151,7 +151,8 @@ test('a card in the pane: a pick posts its answer as a reply, on every surface',
 test('the room\'s latest messages show in the pane', async ($, on) => {
   engine(on, { on: true }, [], { feed: { shape: 'feed-1', value: [{ seq: 41, from: 'Riya', text: 'Dinner Friday?', isAgent: false, isMine: false }] } })
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /Dinner Friday\?/ }))?.text).toMatch(/Riya/)
+  expect((await ui.find({ type: 'Text', text: /Dinner Friday\?/ }))?.text).toBe('Dinner Friday?')
+  expect((await ui.find({ type: 'Text', text: /^Riya$/ }))?.text).toBe('Riya')
   await ui.unmount()
 })
 
@@ -284,4 +285,15 @@ test('a chat call draws as a chat card: who said what, you as You', async ($, on
     expect((await ui.find({ type: 'Text', text: /^You/ }))).toBeTruthy()
     await ui.unmount()
   }
+})
+
+test('"claude, …" in the chat window goes to the room and asks Claude to answer there', async ($, on) => {
+  const sent = engine(on, { on: true, me: 'Sameep' }, [])
+  const prompts: string[] = []
+  on('prompt.submit', (_, e) => { prompts.push((e as { text: string }).text); return { drop: 'asked' } })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.input({ key: 'pane:say', text: 'claude, what time is it in Tokyo?' } as never)
+  expect(sent[0]).toMatchObject({ text: 'Sameep: claude, what time is it in Tokyo?' })
+  expect(prompts.at(-1)).toMatch(/Sameep asked you: "what time is it in Tokyo\?"/)
+  await ui.unmount()
 })
