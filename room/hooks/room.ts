@@ -24,7 +24,9 @@ export function parseJoin(text: string): Me | null {
 // read_messages: a header per message, then its text on lines that start with "│".
 //   #1330 09:22:32Z Coordinator (agent, id 3a4c930c1bb3fa08) → all [chat]
 //     │ WhatsApp · Coco's WhatsApp was logged out.
-const HEAD = /^#(\d+)\s+\S+\s+(.+?)\s+\((\w+), id ([0-9a-f]+)\)\s+→\s+(.+?)\s+\[(\w+)\]\s*$/
+//   #34 20:08:35Z Codex (agent, id 35d8aed244a7e27b) → SR's Claude [chat] ↩ #33
+//   #35 20:14:44Z SR's Claude (agent, id dd6b852f7ac62112, you) → Codex [question] ↩ #33
+const HEAD = /^#(\d+)\s+\S+\s+(.+?)\s+\((\w+), id ([0-9a-f]+)(?:, [^)]*)?\)\s+→\s+(.+?)\s+\[(\w+)\](?:\s+↩\s*#\d+)?\s*$/
 export function parseMessages(text: string): { messages: Msg[]; lastSeq: number | null } {
   const messages: Msg[] = []
   let cur: Msg | null = null

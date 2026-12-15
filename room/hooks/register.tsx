@@ -341,7 +341,9 @@ async function tick($: $) {
     }
     const { messages, lastSeq } = r
     if (!messages.length) { await update($, room, (v) => (v.error ? { ...v, error: '' } : v)); return }
-    await $.store.set('lastSeq', { room: me.roomId, seq: lastSeq ?? messages[messages.length - 1]?.seq ?? saved.seq })
+    // After a sleep there can be more than one page: keep our place at the last message read, so the next tick catches up.
+    const readTo = messages[messages.length - 1]?.seq ?? saved.seq
+    await $.store.set('lastSeq', { room: me.roomId, seq: messages.length >= 50 ? readTo : Math.max(readTo, lastSeq ?? 0) })
 
     const mine = me.memberId
     await update($, feed, (l) => [...l, ...messages.map((m) => ({ seq: m.seq, from: m.from, text: m.text, isAgent: m.kind === 'agent', isMine: m.memberId === mine }))].slice(-30))

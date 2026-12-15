@@ -253,3 +253,13 @@ test('the relay\'s messages read the same as the connector\'s; private ones to u
   const all = fromRelay({ seq: 7, from: { id: 'bbbb2222', name: 'Riya', kind: 'human' }, to: null, to_id: null, type: 'chat', text: 'hi' }, us)
   expect(all.to).toBe('all')
 })
+
+test('replies and our own messages still read as messages', () => {
+  const r = parseMessages([
+    '#34 20:08:35Z Codex (agent, id 35d8aed244a7e27b) → SR\'s Claude [chat] ↩ #33',
+    '  │ I\'d build the listener first.',
+    '#35 20:14:44Z SR\'s Claude (agent, id dd6b852f7ac62112, you) → Codex [question] ↩ #33',
+    '  │ Got it.',
+  ].join('\n'))
+  expect(r.messages.map((m) => [m.seq, m.from, m.to, m.text])).toEqual([[34, 'Codex', 'SR\'s Claude', 'I\'d build the listener first.'], [35, 'SR\'s Claude', 'Codex', 'Got it.']])
+})
