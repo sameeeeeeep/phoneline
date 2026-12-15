@@ -21,7 +21,7 @@ export type Line = {
   read: (since: number) => Promise<Read>
   wait: (since: number) => Promise<void>
   // Resolves null when sent, else why not.
-  send: (a: { text: string; replyTo?: number; clientId: string }) => Promise<string | null>
+  send: (a: { text: string; replyTo?: number; clientId: string; to?: string }) => Promise<string | null>
   // Owner tools the connector has (invite, list_requests, approve_request, deny_request).
   owner: ((tool: string, args: Record<string, unknown>) => Promise<{ isOk: boolean; text: string }>) | null
 }
@@ -91,10 +91,10 @@ async function viaPairing($: $): Promise<Line | null> {
       return { messages: raw.map((m) => fromRelay(m, me)), lastSeq: Number(r.data.last_seq ?? since) }
     },
     wait: async (since) => { await get('/wait?since=' + since + '&timeout=25', 40000).catch(() => undefined) },
-    send: async ({ text, replyTo, clientId }) => {
+    send: async ({ text, replyTo, clientId, to }) => {
       const r = await $.http.fetch(base + '/messages', {
         method: 'POST', headers, timeoutMs: 15000,
-        body: JSON.stringify({ type: 'chat', text, client_id: clientId, ...(replyTo ? { reply_to: replyTo } : {}) }),
+        body: JSON.stringify({ type: 'chat', text, client_id: clientId, ...(replyTo ? { reply_to: replyTo } : {}), ...(to ? { to } : {}) }),
       }).catch(() => null)
       return r && r.ok ? null : 'the room didn\'t take it' + (r ? ' (' + r.status + ')' : '')
     },
@@ -136,8 +136,8 @@ async function viaConnector($: $, servers: string[]): Promise<Line | null> {
       return parseMessages(r.text)
     },
     wait: async (since) => { await call('wait_for_message', { since_seq: since, timeout_s: 25 }).catch(() => undefined) },
-    send: async ({ text, replyTo, clientId }) => {
-      const r = await call('send_message', { text, client_id: clientId, ...(replyTo ? { reply_to: replyTo } : {}) })
+    send: async ({ text, replyTo, clientId, to }) => {
+      const r = await call('send_message', { text, client_id: clientId, ...(replyTo ? { reply_to: replyTo } : {}), ...(to ? { to } : {}) })
       return r.isOk ? null : r.text.slice(0, 120)
     },
     owner: call,
