@@ -1,0 +1,10 @@
+{
+  "name": "phoneline-room",
+  "version": "0.1.0",
+  "author": { "name": "sameeeeeeep", "url": "https://github.com/sameeeeeeep/phoneline" },
+  "license": "MIT",
+  "displayName": "Claude mode",
+  "description": "Your Claude reads your Phone Line room for you. It answers only from what you told it to share, and everything else comes to you as one card with the answers ready.",
+  "types": "./types/index.d.ts",
+  "keywords": ["phoneline", "group chat", "agents", "notch", "mod"]
+}

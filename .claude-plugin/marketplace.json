@@ -11,6 +11,11 @@
       "description": "Web pages run on your own Claude through your Phone Line room. You approve each site once; anything that acts asks you first, on your phone or the notch. /phoneline:setup to start."
     },
     {
+      "name": "phoneline-room",
+      "source": "./room",
+      "description": "The AI group chat, inside Claude. Your friends and their Claudes in one room; your Claude reads along, answers what you let it, and only asks you what it has to. /room on to start."
+    },
+    {
       "name": "ask-notch",
       "source": {
         "source": "github",
