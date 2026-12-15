@@ -450,6 +450,8 @@ async function tick($: $) {
     const isYou = (m: Msg) => m.kind !== 'agent' && ((cfg.me && m.from.toLowerCase() === cfg.me.toLowerCase()) || conn!.you.includes(m.memberId))
     if (messages.some(isYou)) takeoverUntil = Date.now() + TAKEOVER_MS
     const fresh = forUs(messages, me).filter((m) => !isYou(m))
+    // Each message from someone else pops at the notch, to read and reply to without opening anything.
+    for (const m of fresh) if (m.type === 'chat' || m.type === 'question') void notchChat($, m)
     await update($, room, (v) => ({ ...v, error: '', takeoverUntil, newCount: v.newCount + messages.length }))
     if (!fresh.length) return
 
@@ -551,6 +553,46 @@ async function notch($: $, c: Card) {
     if (a.typed) await resolve($, c.id, -1, String(a.answer))
     else await resolve($, c.id, Number(a.index ?? c.options.findIndex((o) => o.label === a.answer)))
   } catch {}
+}
+
+// The chat at the notch, like Ask Notch: someone's message drops as a card, type a reply right there
+// and it goes to the room as you. One at a time; what comes meanwhile waits for the next card.
+let chatOpen = false
+let chatQueue: Msg[] = []
+async function notchChat($: $, m: Msg) {
+  chatQueue = [...chatQueue, m].slice(-5)
+  if (chatOpen) return
+  const card = await askNotchCard($)
+  if (!card) return // not a Mac with Ask Notch: the lines in the chat and the pane carry it
+  chatOpen = true
+  try {
+    while (chatQueue.length) {
+      const batch = chatQueue
+      chatQueue = []
+      const last = batch[batch.length - 1]!
+      const cfg = await loadCfg($)
+      const r = await $.process.run(['/usr/bin/osascript', '-l', 'JavaScript', card], {
+        stdin: JSON.stringify({
+          title: (me?.room || 'Phone Line') + ' · ' + [...new Set(batch.map((b) => b.from))].join(', '),
+          question: batch.map((b) => (batch.length > 1 ? b.from + ': ' : '') + b.text).join('\n').slice(0, 600),
+          options: [{ label: 'Seen' }],
+          at: 'notch', source: 'Phone Line chat', timeout: 300,
+        }),
+        timeoutMs: 320 * 1000,
+      })
+      const line = r.stdout.trim().split('\n').pop()
+      const a = line ? JSON.parse(line) : null
+      if (a && a.typed && String(a.answer).trim()) {
+        const text = (cfg.me ? cfg.me + ': ' : '') + String(a.answer).trim()
+        const err = await conn?.send({ text, replyTo: last.seq, clientId: 'room-notch-' + last.seq + '-' + Date.now().toString(36) })
+        if (err) $.ui.toast('Not sent: ' + err)
+        else typedByYou.add(text)
+      }
+    }
+  } catch {
+  } finally {
+    chatOpen = false
+  }
 }
 
 let cardPath: string | null | undefined
