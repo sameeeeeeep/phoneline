@@ -83,8 +83,10 @@ export const register: Register = (on) => {
   on('command.run', { command: 'room' }, async ($, e) => {
     const said = (e.args || '').trim()
     let cfg = await loadCfg($)
-    if (!said) {
-      void $.ui.open({ id: PANE, title: 'Room' })
+    if (!said || /^chat$/i.test(said)) {
+      if (!cfg.on) cfg = await apply($, cfg, { on: true })
+      void $.ui.open({ id: PANE, title: 'Room', focus: true })
+      if (said) cfg = await apply($, cfg, { chat: true })
       return { text: describe(cfg) }
     }
     if (/^test$/i.test(said)) {
@@ -286,76 +288,77 @@ export const register: Register = (on) => {
     )
   })
 
+  // The Room pane is the chat window: the room's messages, then a text box. What you type goes to the room as you.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const { Box, Text, Button, Input } = $.ui.resolve(e)
     const cfg = await loadCfg($)
     const view = await read($, room)
     const list = await read($, cards)
-    const done = (await read($, did)).slice(-6).reverse()
-    const lines = (await read($, feed)).slice(-Math.max(4, Math.min(12, (e.viewport?.rows ?? 40) - 24)))
-    const drafting = cfg.level === 'drafts' || view.takeoverUntil > Date.now()
+    const lastDid = (await read($, did)).filter((d) => !d.takenBack).at(-1)
+    const lines = (await read($, feed)).slice(-30)
+
+    if (!cfg.on) {
+      return (
+        <Box flexDirection="column" gap={1}>
+          <Text bold>{view.name || 'Phone Line'}</Text>
+          <Text>The room is off.</Text>
+          <Button key="pane:on" onPress={() => void apply($, cfg, { on: true })}>Turn it on</Button>
+        </Box>
+      )
+    }
 
     return (
-      <Box flexDirection="column" gap={1}>
-        <Text dimColor>
-          {view.name || 'Phone Line'} · {!cfg.on ? 'off' : drafting ? 'drafting' : 'handling'} · {view.newCount} new · {list.length} for you
-        </Text>
-        {!cfg.on && <Text>Claude mode is off. /room on to let your Claude read the room.</Text>}
-        {cfg.on && view.error !== '' && <Text color="red">{view.error}</Text>}
-        {cfg.on && view.summary !== '' && (
-          <Box flexDirection="column">
-            <Text bold>Where it stands</Text>
-            <Text wrap="wrap">{view.summary}</Text>
+      <Box flexDirection="column">
+        <Text dimColor wrap="truncate-end">{view.name || 'Phone Line'}{view.summary ? ' · ' + view.summary : ''}</Text>
+        {view.error !== '' && <Text color="red" wrap="wrap">{view.error}</Text>}
+        {list.map((c, i) => (
+          <Box key={c.id} flexDirection="column" borderStyle="round" paddingX={1}>
+            <Text dimColor>{c.from} · {c.kind === 'draft' ? 'your Claude would say' : 'needs you'}</Text>
+            <Text bold wrap="wrap">{c.kind === 'draft' ? '“' + c.question + '”' : c.question}</Text>
+            <Box flexDirection="row" flexWrap="wrap" gap={1}>
+              {c.options.map((o, j) => (
+                <Button key={c.id + ':' + j} hotkey={i === 0 && j < 4 ? String(j + 1) : undefined}
+                  onPress={() => resolve($, c.id, j)}>{o.label}</Button>
+              ))}
+              {c.kind === 'ask' && <Button key={c.id + ':later'} onPress={() => dismiss($, c.id)}>Not now</Button>}
+            </Box>
+          </Box>
+        ))}
+        <Box flexDirection="column" overflowY="scroll" paddingRight={3}>
+          {lines.length === 0 && <Text dimColor>No messages yet. Say hi below.</Text>}
+          {lines.map((l) => (
+            <Text key={'line:' + l.seq} wrap="wrap">
+              <Text bold color={l.isMine ? 'cyan' : undefined}>{who(l, cfg)}</Text>
+              <Text dimColor={l.isMine && who(l, cfg) === 'Your Claude'}>  {l.isMine && cfg.me && l.text.startsWith(cfg.me + ': ') ? l.text.slice(cfg.me.length + 2) : l.text}</Text>
+            </Text>
+          ))}
+        </Box>
+        {lastDid && (
+          <Box flexDirection="row" gap={1}>
+            <Text dimColor wrap="truncate-end">Your Claude answered for you.</Text>
+            <Button key={lastDid.id + ':back'} onPress={() => takeBack($, lastDid.id)}>Take back</Button>
           </Box>
         )}
-        {cfg.on && (
-          <Box flexDirection="column" gap={1}>
-            <Text bold>For you</Text>
-            {list.length === 0 && <Text dimColor>Nothing needs you.</Text>}
-            {list.map((c, i) => (
-              <Box key={c.id} flexDirection="column" borderStyle="round" paddingX={1}>
-                <Text dimColor>{c.from} · {c.kind === 'draft' ? 'draft' : 'your call'}</Text>
-                <Text bold wrap="wrap">{c.kind === 'draft' ? '“' + c.question + '”' : c.question}</Text>
-                {c.why !== '' && <Text dimColor wrap="wrap">{c.why}</Text>}
-                <Box flexDirection="row" flexWrap="wrap" gap={1}>
-                  {c.options.map((o, j) => (
-                    <Button key={c.id + ':' + j} hotkey={i === 0 && j < 4 ? String(j + 1) : undefined}
-                      onPress={() => resolve($, c.id, j)}>{o.label}</Button>
-                  ))}
-                  {c.kind === 'ask' && <Button key={c.id + ':later'} onPress={() => dismiss($, c.id)}>Not now</Button>}
-                </Box>
-              </Box>
-            ))}
-          </Box>
-        )}
-        {cfg.on && (
-          <Box flexDirection="column">
-            <Text bold>In the room</Text>
-            {lines.length === 0 && <Text dimColor>No new messages since your Claude joined.</Text>}
-            {lines.map((l) => (
-              <Text wrap="wrap" dimColor={l.isMine}>
-                <Text bold={!l.isAgent}>{l.isMine ? 'Your Claude' : l.from}</Text>: {l.text.replace(/\n/g, ' ')}
-              </Text>
-            ))}
-          </Box>
-        )}
-        {done.length > 0 && (
-          <Box flexDirection="column">
-            <Text bold>Your Claude said</Text>
-            {done.map((d) => (
-              <Box key={d.id} flexDirection="row" gap={1}>
-                <Box flexDirection="column" flexGrow={1}>
-                  <Text wrap="wrap" strikethrough={d.takenBack} dimColor={d.takenBack}>{d.text}</Text>
-                  <Text dimColor wrap="wrap">{d.takenBack ? 'Taken back' : d.why}</Text>
-                </Box>
-                {!d.takenBack && <Button key={d.id + ':back'} onPress={() => takeBack($, d.id)}>Take back</Button>}
-              </Box>
-            ))}
-          </Box>
-        )}
+        <Input key="pane:say" placeholder={'Message ' + (view.name || 'the room')} submitLabel="Send" autoFocus
+          onSubmit={(value) => void sayAsYou($, value)} />
       </Box>
     )
   })
+}
+
+// Your own words to the room, from the chat window's text box.
+async function sayAsYou($: $, value: string) {
+  const said = value.trim()
+  if (!said) return
+  if (!(await joined($))) { $.ui.toast('Can\'t reach the room, so nothing was sent.'); return }
+  const cfg = await loadCfg($)
+  const text = (cfg.me ? cfg.me + ': ' : '') + said
+  const err = await conn!.send({ text, clientId: 'room-pane-' + Date.now().toString(36) })
+  if (err) { $.ui.toast('Not sent: ' + err); return }
+  typedByYou.add(text)
+  await update($, room, (v) => ({ ...v, takeoverUntil: Date.now() + TAKEOVER_MS }))
+  const r = await conn!.read(((await read($, feed)).at(-1)?.seq ?? 0)).catch(() => null)
+  if (r && !('error' in r)) await addToFeed($, r.messages)
 }
 
 // Adds room messages to what the chat shows, once each, in order.

@@ -113,17 +113,25 @@ function engine(on: Parameters<TestBody>[1], cfg: Record<string, unknown>, cards
   return sent
 }
 
-test('the pane says when Claude mode is off', async ($, on) => {
+test('the pane says when the room is off, with a way to turn it on', async ($, on) => {
   engine(on, { on: false }, [])
   const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await ui.find({ type: 'Text', text: /Claude mode is off/ }))?.text).toMatch(/\/room on/)
+  expect((await ui.find({ type: 'Text', text: /room is off/ }))?.text).toBe('The room is off.')
+  expect(await ui.find({ key: 'pane:on' })).toBeTruthy()
   await ui.unmount()
 })
 
-test('with nothing for you, the pane says so', async ($, on) => {
-  engine(on, { on: true }, [])
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /Nothing needs you/ }))?.text).toBe('Nothing needs you.')
+test('the pane is a chat window: an empty room invites a hello, and the text box sends as you', async ($, on) => {
+  const sent = engine(on, { on: true, me: 'Sameep' }, [])
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect((await ui.find({ type: 'Text', text: /No messages yet/ }))?.text).toBe('No messages yet. Say hi below.')
+    expect(await ui.find({ key: 'pane:say' })).toBeTruthy()
+    await ui.unmount()
+  }
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  await ui.input({ key: 'pane:say', text: 'hi all' } as never)
+  expect(sent[0]).toMatchObject({ text: 'Sameep: hi all' })
   await ui.unmount()
 })
 
