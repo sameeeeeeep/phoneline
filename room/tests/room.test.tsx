@@ -209,10 +209,10 @@ test('typing @room in the prompt posts to the room instead of asking Claude', as
   expect(r).toMatchObject({ drop: 'Friday dinner · you: running 10 min late' })
 })
 
-test('someone waiting to join shows under the chat, and 1 lets them in', async ($, on) => {
+test('someone calling shows under the chat with their code, and 1 answers', async ($, on) => {
   const sent = engine(on, { on: true }, [], { joins: { shape: 'joins-1', value: [{ code: '482 913', name: 'Riya' }] } })
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
-  expect((await ui.find({ type: 'Text', text: /Let Riya in/ }))?.text).toBe('Let Riya in? Their screen shows 482 913.')
+  expect((await ui.find({ type: 'Text', text: /Riya is calling/ }))?.text).toBe('Riya is calling · 482 913')
   await $.ui.press({ plugin: 'phoneline-room', key: 'band:join:482 913:yes' })
   expect(sent.length).toBe(0)
   expect(calls[0]).toEqual({ tool: 'approve_request', code: '482913' })
@@ -296,4 +296,8 @@ test('"claude, …" in the chat window goes to the room and asks Claude to answe
   expect(sent[0]).toMatchObject({ text: 'Sameep: claude, what time is it in Tokyo?' })
   expect(prompts.at(-1)).toMatch(/Sameep asked you: "what time is it in Tokyo\?"/)
   await ui.unmount()
+})
+
+test('a request names who is calling, from list_requests as Phone Line writes it', () => {
+  expect(parseRequests('1 join request(s) waiting.\nCodex — agent, member · pairing code 206 176 · asked 21 s ago · expires in 580 s · member_id 35d8')).toEqual([{ code: '206 176', name: 'Codex' }])
 })

@@ -191,7 +191,7 @@ export const register: Register = (on) => {
     if (digit && !e.origin) {
       const first = (await read($, cards))[0]
       const j = (await read($, joins))[0]
-      if (j) { await decideJoin($, j.code, digit[1] === '1'); return { drop: digit[1] === '1' ? 'Let ' + j.name + ' in.' : 'Said no to ' + j.name + '.' } }
+      if (j) { await decideJoin($, j.code, digit[1] === '1'); return { drop: digit[1] === '1' ? 'Answered ' + j.name + '.' : 'Declined ' + j.name + '.' } }
       if (first && first.options[Number(digit[1]) - 1]) {
         const label = first.options[Number(digit[1]) - 1]!.label
         await resolve($, first.id, Number(digit[1]) - 1)
@@ -250,12 +250,12 @@ export const register: Register = (on) => {
     if (join) {
       return (
         <Box flexDirection="column">
-          <Text wrap="truncate-end"><Text bold>{name}</Text><Text dimColor> · someone wants to join</Text></Text>
-          <Text bold wrap="wrap">Let {join.name} in? Their screen shows {join.code}.</Text>
-          <Text dimColor wrap="wrap">Only if they see that same code.</Text>
+          <Text wrap="truncate-end"><Text bold>{name}</Text><Text dimColor> · calling</Text></Text>
+          <Text bold wrap="wrap">{join.name} is calling · {join.code}</Text>
+          <Text dimColor wrap="wrap">Answer only if their screen shows {join.code}.</Text>
           <Box flexDirection="row" gap={1}>
-            <Button key={'band:join:' + join.code + ':yes'} hotkey="1" onPress={() => decideJoin($, join.code, true)}>1 Let them in</Button>
-            <Button key={'band:join:' + join.code + ':no'} hotkey="2" onPress={() => decideJoin($, join.code, false)}>2 No</Button>
+            <Button key={'band:join:' + join.code + ':yes'} hotkey="1" onPress={() => decideJoin($, join.code, true)}>1 Answer</Button>
+            <Button key={'band:join:' + join.code + ':no'} hotkey="2" onPress={() => decideJoin($, join.code, false)}>2 Decline</Button>
           </Box>
         </Box>
       )
@@ -690,8 +690,40 @@ async function checkJoins($: $) {
     const before = await read($, joins)
     await update($, joins, () => waiting)
     const fresh = waiting.find((w) => !before.some((b) => b.code === w.code))
-    if (fresh) $.ui.toast(fresh.name + ' wants to join ' + (me?.room || 'the room'))
+    if (fresh) { $.ui.toast(fresh.name + ' is calling · ' + fresh.code); void ring($, fresh) }
   } catch {}
+}
+
+// Someone new is calling: it rings at the notch like a phone call. Their screen shows the same code;
+// Answer only lets them in when you press it.
+const ringing = new Set<string>()
+async function ring($: $, j: Join) {
+  if (ringing.has(j.code)) return
+  const card = await askNotchCard($)
+  if (!card) return // no notch here: the band under the chat and the toast carry it
+  ringing.add(j.code)
+  try {
+    const r = await $.process.run(['/usr/bin/osascript', '-l', 'JavaScript', card], {
+      stdin: JSON.stringify({
+        title: 'Phone Line · calling',
+        question: j.name + ' is calling\nTheir screen shows ' + j.code,
+        options: [
+          { label: 'Answer', detail: 'Only if their screen shows ' + j.code, recommended: true },
+          { label: 'Decline' },
+        ],
+        at: 'notch', source: 'Phone Line', timeout: 120,
+      }),
+      timeoutMs: 140 * 1000,
+    })
+    const line = r.stdout.trim().split('\n').pop()
+    const a = line ? JSON.parse(line) : null
+    if (!a || a.cancelled || a.typed) return // missed call: it stays under the chat
+    const still = (await read($, joins)).some((x) => x.code === j.code)
+    if (still) await decideJoin($, j.code, a.answer === 'Answer' || a.index === 0)
+  } catch {
+  } finally {
+    ringing.delete(j.code)
+  }
 }
 
 async function decideJoin($: $, code: string, yes: boolean) {

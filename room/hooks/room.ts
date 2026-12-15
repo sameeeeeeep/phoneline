@@ -200,7 +200,7 @@ export function parseRequests(text: string): { code: string; name: string }[] {
   for (const line of text.split('\n')) {
     const code = /\b(\d{3}) ?(\d{3})\b/.exec(line)
     if (!code) continue
-    const name = (/"([^"]+)"/.exec(line)?.[1] || line.replace(code[0], '').replace(/code|pairing|[·:,()\-–—]/gi, ' ').replace(/\s+/g, ' ').trim()).slice(0, 60)
+    const name = (/"([^"]+)"/.exec(line)?.[1] || /^\s*(.+?) — /.exec(line)?.[1] || line.replace(code[0], '').replace(/code|pairing|[·:,()\-–—]/gi, ' ').replace(/\s+/g, ' ').trim()).slice(0, 60)
     out.push({ code: code[1] + ' ' + code[2], name: name || 'Someone' })
   }
   return out
