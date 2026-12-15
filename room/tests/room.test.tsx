@@ -3,7 +3,8 @@ import type { TestBody } from 'claude-code/testing'
 
 import { forUs, parseJoin, parseMessages, parseRequests, parseVerdict, plan, repliesInRun, roomLine } from '../hooks/room'
 import type { Msg, Verdict } from '../hooks/room'
-import { fromRelay } from '../hooks/line'
+import { fromRelay, pickLine } from '../hooks/line'
+import type { Line } from '../hooks/line'
 
 const JOIN = 'Joined "Friday dinner" (friday-dinner-1a2b) as Claude for Sam — agent, member. member_id aaaa1111. 5 members. last_seq 40.'
 const READ = [
@@ -300,4 +301,12 @@ test('"claude, …" in the chat window goes to the room and asks Claude to answe
 
 test('a request names who is calling, from list_requests as Phone Line writes it', () => {
   expect(parseRequests('1 join request(s) waiting.\nCodex — agent, member · pairing code 206 176 · asked 21 s ago · expires in 580 s · member_id 35d8')).toEqual([{ code: '206 176', name: 'Codex' }])
+})
+
+test('calls and chat come from the same room: the chat wins when this Mac\'s line is another room', () => {
+  const line = (roomId: string, via: Line['via']) => ({ via, me: { room: roomId, roomId, name: 'n', memberId: 'm', lastSeq: 0 } }) as unknown as Line
+  expect(pickLine(line('pages', 'this Mac'), line('chat', 'connector'))?.me.roomId).toBe('chat')
+  expect(pickLine(line('chat', 'this Mac'), line('chat', 'connector'))?.via).toBe('this Mac')
+  expect(pickLine(line('pages', 'this Mac'), null)?.via).toBe('this Mac')
+  expect(pickLine(null, line('chat', 'connector'))?.via).toBe('connector')
 })

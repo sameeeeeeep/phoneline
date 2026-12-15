@@ -45,11 +45,16 @@ export function fromRelay(m: RelayMsg, me: Me): Msg {
 }
 
 export async function openLine($: $, server: string): Promise<Line | null> {
-  if (!server) {
-    const own = await viaPairing($)
-    if (own) return own
-  }
-  return viaConnector($, server ? [server] : SERVERS)
+  if (server) return viaConnector($, [server])
+  // Calls and messages must come from the same chat. This Mac's line can be a different room
+  // (the one that serves your pages) from your chat in the connector: then the connector's chat wins.
+  const [own, chat] = await Promise.all([viaPairing($), viaConnector($, SERVERS).catch(() => null)])
+  return pickLine(own, chat)
+}
+
+export function pickLine(own: Line | null, chat: Line | null): Line | null {
+  if (own && chat && own.me.roomId !== chat.me.roomId) return chat
+  return own || chat
 }
 
 async function viaPairing($: $): Promise<Line | null> {
@@ -101,7 +106,8 @@ async function viaPairing($: $): Promise<Line | null> {
     // Adding people needs owner tools, which only a connector has.
     owner: async (tool, args) => {
       if (helper === undefined) helper = await viaConnector($, SERVERS).catch(() => null)
-      const c = helper
+      // Only a connector in this same room: another room's calls would ring for a chat you can't see.
+      const c = helper && helper.me.roomId === pair!.room ? helper : null
       if (!c || !c.owner) return { isOk: false, text: 'Adding people needs the Phone Line connector in /mcp (not an owner here: forbidden).' }
       return c.owner(tool, args)
     },
