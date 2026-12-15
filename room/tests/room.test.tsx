@@ -263,3 +263,17 @@ test('replies and our own messages still read as messages', () => {
   ].join('\n'))
   expect(r.messages.map((m) => [m.seq, m.from, m.to, m.text])).toEqual([[34, 'Codex', 'SR\'s Claude', 'I\'d build the listener first.'], [35, 'SR\'s Claude', 'Codex', 'Got it.']])
 })
+
+test('a chat call draws as a chat card: who said what, you as You', async ($, on) => {
+  engine(on, { on: true, me: 'Sameep' }, [], { feed: { shape: 'feed-1', value: [
+    { seq: 40, from: 'SR\'s Claude', text: 'Sameep: hi Codex', isAgent: true, isMine: true },
+    { seq: 41, from: 'Codex', text: 'Hey Sameep, I\'m here.', isAgent: true, isMine: false },
+  ] } })
+  for (const surface of ['terminal', 'mobile'] as const) {
+    const ui = await $.ui.mount({ plugin: 'phoneline-room', surface, component: 'ToolUse',
+      props: { tool_use_id: 't1', tool: 'mcp__phoneline-room__chat', input: { say: 'hi Codex' }, isRunning: false, isErrored: false, isInterrupted: false } } as never)
+    expect((await ui.find({ type: 'Text', text: /^Codex/ }))).toBeTruthy()
+    expect((await ui.find({ type: 'Text', text: /^You/ }))).toBeTruthy()
+    await ui.unmount()
+  }
+})
