@@ -5,7 +5,7 @@ import type { Card, Option } from '../types'
 
 export type Msg = { seq: number; from: string; kind: string; memberId: string; to: string; type: string; text: string }
 export type Me = { room: string; roomId: string; name: string; memberId: string; lastSeq: number }
-export type Cfg = { on: boolean; level: 'handle' | 'drafts'; share: string[]; me: string; server: string }
+export type Cfg = { on: boolean; level: 'handle' | 'drafts'; share: string[]; me: string; server: string; chat?: boolean }
 export type Verdict = {
   summary: string
   actions: { seq: number; act: 'none' | 'answer' | 'ask'; reply: string; question: string; options: Option[]; why: string }[]

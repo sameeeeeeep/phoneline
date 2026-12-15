@@ -46,7 +46,7 @@ export const register: Register = (on) => {
       await $.command.register({
         name: 'room',
         description: 'Claude mode for your Phone Line room. Say what you want: "share that I\'m vegetarian", "drafts only", "off"',
-        argumentHint: '[test | float | add <name> | on | off | handle | drafts | share <fact> | unshare <n> | me <your name> | anything]',
+        argumentHint: '[chat | chat off | test | float | add <name> | on | off | handle | drafts | share <fact> | unshare <n> | me <your name> | anything]',
         immediate: true,
       })
       await $.tool.register({
@@ -188,6 +188,11 @@ export const register: Register = (on) => {
         await resolve($, first.id, Number(digit[1]) - 1)
         return { drop: first.id === 'test' ? 'Test card answered: ' + label + '. Nothing was sent.' : 'Answered: ' + label + '.' }
       }
+    }
+    // Chat mode: whatever you type goes to the room, and Claude shows the replies as a chat.
+    const chatCfg = await loadCfg($)
+    if (chatCfg.chat && chatCfg.on && !e.origin && e.text.trim() && !/^\s*[\/!@]/.test(e.text) && !/^\s*claude\b[,:]?/i.test(e.text)) {
+      return next({ ...e, text: 'Room chat. Send this to the room with mcp__phoneline-room__chat (say: the text below, exactly), then show the conversation since then as a short chat, one line per message: name, then words. Nothing else.\n\n' + e.text.trim() })
     }
     const line = roomLine(e.text)
     if (line === null || e.origin) {
@@ -643,7 +648,7 @@ async function decideJoin($: $, code: string, yes: boolean) {
 
 // ── settings ──
 
-type Change = { on: boolean; level: 'handle' | 'drafts'; share_add: string[]; share_remove: string[]; me: string }
+type Change = { on: boolean; level: 'handle' | 'drafts'; share_add: string[]; share_remove: string[]; me: string; chat: boolean }
 
 function parseExact(said: string): Partial<Change> | null {
   const [word, ...rest] = said.split(/\s+/)
@@ -654,6 +659,7 @@ function parseExact(said: string): Partial<Change> | null {
   if (w === 'share' && arg) return { share_add: [arg] }
   if (w === 'unshare' && arg) return { share_remove: [arg] }
   if (w === 'me' && arg) return { me: arg }
+  if (w === 'chat' && (!arg || arg === 'on' || arg === 'off')) return { chat: arg !== 'off' }
   return null
 }
 
@@ -663,6 +669,7 @@ async function apply($: $, cfg: Cfg, ch: Partial<Change>): Promise<Cfg> {
   if (ch.level === 'handle' || ch.level === 'drafts') next.level = ch.level
   if (next.on) void $.ui.open({ id: PANE, title: 'Room' })
   if (typeof ch.me === 'string') next.me = ch.me.trim()
+  if (typeof ch.chat === 'boolean') { next.chat = ch.chat; if (ch.chat) next.on = true }
   for (const s of ch.share_add || []) if (s.trim() && !next.share.includes(s.trim())) next.share.push(s.trim())
   for (const s of ch.share_remove || []) {
     const n = Number(s)
@@ -681,5 +688,6 @@ async function loadCfg($: $): Promise<Cfg> {
 
 function describe(cfg: Cfg): string {
   const share = cfg.share.length ? cfg.share.map((s, i) => `${i + 1}. ${s}`).join(' · ') : 'nothing yet (everything about you asks first)'
-  return `Claude mode ${cfg.on ? 'on' : 'off'} · ${cfg.level === 'handle' ? 'handles the routine' : 'drafts only'} · shares: ${share}${cfg.me ? ' · you are ' + cfg.me : ''}`
+  if (cfg.chat && cfg.on) return 'Chatting with the room: just type, and it goes to the room as ' + (cfg.me || 'you') + '. Start with "claude," to talk to Claude instead. /room chat off to stop.'
+  return `Claude mode ${cfg.on ? 'on' : 'off'} · ${cfg.level === 'handle' ? 'handles the routine' : 'drafts only'} · shares: ${share}${cfg.me ? ' · you are ' + cfg.me : ''}` + (cfg.on ? ' · /room chat to just type to the room' : '')
 }
