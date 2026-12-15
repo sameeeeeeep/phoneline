@@ -295,19 +295,25 @@ export const register: Register = (on) => {
     )
   })
 
-  // The Room pane is the chat window: the room's messages, then a text box. What you type goes to the room as you.
+  // The Room pane is the chat window, laid out like a team chat in Claude's colours: who's here, the
+  // messages with names, your Claude's private asks, and the message box. What you type goes out as you.
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Button, Input } = $.ui.resolve(e)
+    const CLAY = '#d97757'
+    const TONES = ['#6a9bcc', '#788c5d', '#b0aea5', '#c46686', '#8a7fc0']
+    const tone = (n: string) => TONES[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % TONES.length]!
     const cfg = await loadCfg($)
     const view = await read($, room)
     const list = await read($, cards)
     const lastDid = (await read($, did)).filter((d) => !d.takenBack).at(-1)
-    const lines = (await read($, feed)).slice(-30)
+    const lines = (await read($, feed)).slice(-40)
+    const name = view.name || 'Phone Line'
+    const people = [...new Set(lines.filter((l) => !l.isMine).map((l) => l.from))]
 
     if (!cfg.on) {
       return (
         <Box flexDirection="column" gap={1}>
-          <Text bold>{view.name || 'Phone Line'}</Text>
+          <Text bold># {name}</Text>
           <Text>The room is off.</Text>
           <Button key="pane:on" onPress={() => void apply($, cfg, { on: true })}>Turn it on</Button>
         </Box>
@@ -316,38 +322,46 @@ export const register: Register = (on) => {
 
     return (
       <Box flexDirection="column">
-        <Text dimColor wrap="truncate-end">{view.name || 'Phone Line'}{view.summary ? ' · ' + view.summary : ''}</Text>
-        {view.error !== '' && <Text color="red" wrap="wrap">{view.error}</Text>}
-        {list.map((c, i) => (
-          <Box key={c.id} flexDirection="column" borderStyle="round" paddingX={1}>
-            <Text dimColor>{c.from} · {c.kind === 'draft' ? 'your Claude would say' : 'needs you'}</Text>
-            <Text bold wrap="wrap">{c.kind === 'draft' ? '“' + c.question + '”' : c.question}</Text>
-            <Box flexDirection="row" flexWrap="wrap" gap={1}>
-              {c.options.map((o, j) => (
-                <Button key={c.id + ':' + j} hotkey={i === 0 && j < 4 ? String(j + 1) : undefined}
-                  onPress={() => resolve($, c.id, j)}>{o.label}</Button>
-              ))}
-              {c.kind === 'ask' && <Button key={c.id + ':later'} onPress={() => dismiss($, c.id)}>Not now</Button>}
-            </Box>
-          </Box>
-        ))}
-        <Box flexDirection="column" overflowY="scroll" paddingRight={3} gap={1}>
+        <Box flexDirection="column" paddingBottom={1}>
+          <Text bold wrap="truncate-end"># {name}</Text>
+          <Text dimColor wrap="truncate-end">{people.length ? people.join(', ') + ', you' : 'Just you so far'}</Text>
+          <Text wrap="truncate-end"><Text color={CLAY}>● </Text><Text dimColor>Your Claude is reading along{list.length ? ' · ' + list.length + ' for you' : ''}{view.summary ? ' · ' + view.summary : ''}</Text></Text>
+          {view.error !== '' && <Text color="red" wrap="wrap">{view.error}</Text>}
+        </Box>
+        <Box flexDirection="column" overflowY="scroll" paddingRight={3}>
           {lines.length === 0 && <Text dimColor>No messages yet. Say hi below, or start with "claude," to ask Claude.</Text>}
           {lines.map((l, i) => {
-            const name = who(l, cfg)
-            const isYou = name === 'You'
-            const isClaude = name === 'Your Claude'
+            const who_ = who(l, cfg)
+            const isYou = who_ === 'You'
+            const isClaude = who_ === 'Your Claude'
             const body = isYou && cfg.me && l.text.startsWith(cfg.me + ': ') ? l.text.slice(cfg.me.length + 2) : l.text
-            const sameAsBefore = i > 0 && who(lines[i - 1]!, cfg) === name
+            const first = i === 0 || who(lines[i - 1]!, cfg) !== who_
             return (
-              <Box key={'line:' + l.seq} flexDirection="column" alignItems={isYou ? 'flex-end' : 'flex-start'}>
-                {!sameAsBefore && <Text dimColor bold={!isYou}>{isYou ? 'You' : isClaude ? 'Claude' : l.from}</Text>}
-                <Box borderStyle="round" paddingX={1} borderColor={isYou ? 'cyan' : isClaude ? 'magenta' : 'gray'}>
-                  <Text wrap="wrap">{body}</Text>
-                </Box>
+              <Box key={'line:' + l.seq} flexDirection="column" paddingTop={first ? 1 : 0}>
+                {first && (
+                  <Text wrap="truncate-end">
+                    <Text bold color={isClaude ? CLAY : isYou ? undefined : tone(l.from)}>{isClaude ? '✦ Your Claude' : isYou ? 'You' : l.from}</Text>
+                    {l.isAgent && !isClaude && !isYou ? <Text color={CLAY}>  agent</Text> : null}
+                  </Text>
+                )}
+                <Text wrap="wrap">{body}</Text>
               </Box>
             )
           })}
+          {list.map((c, i) => (
+            <Box key={c.id} flexDirection="column" borderStyle="round" borderColor={CLAY} paddingX={1} marginTop={1}>
+              <Text><Text color={CLAY} bold>✦ Your Claude</Text><Text dimColor> · only you can see this</Text></Text>
+              <Text bold wrap="wrap">{c.kind === 'draft' ? 'Send “' + c.question + '”?' : c.question}</Text>
+              <Box flexDirection="row" flexWrap="wrap" gap={1}>
+                {c.options.map((o, j) => (
+                  <Button key={c.id + ':' + j} hotkey={i === 0 && j < 4 ? String(j + 1) : undefined}
+                    onPress={() => resolve($, c.id, j)}>{o.label}</Button>
+                ))}
+                {c.kind === 'ask' && <Button key={c.id + ':later'} onPress={() => dismiss($, c.id)}>Not now</Button>}
+              </Box>
+              {c.why !== '' && <Text dimColor wrap="wrap">{c.why}</Text>}
+            </Box>
+          ))}
         </Box>
         {lastDid && (
           <Box flexDirection="row" gap={1}>
@@ -355,7 +369,7 @@ export const register: Register = (on) => {
             <Button key={lastDid.id + ':back'} onPress={() => takeBack($, lastDid.id)}>Take back</Button>
           </Box>
         )}
-        <Input key="pane:say" placeholder={'Message ' + (view.name || 'the room') + ' · "claude, …" asks Claude'} submitLabel="Send" autoFocus
+        <Input key="pane:say" placeholder={'Message #' + name + ' · "claude, …" asks Claude here'} submitLabel="Send" autoFocus
           onSubmit={(value) => void sayAsYou($, value)} />
       </Box>
     )
