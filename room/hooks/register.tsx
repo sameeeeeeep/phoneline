@@ -86,8 +86,11 @@ export const register: Register = (on) => {
     let cfg = await loadCfg($)
     if (!said || /^chat$/i.test(said)) {
       if (!cfg.on) cfg = await apply($, cfg, { on: true })
-      void $.ui.open({ id: PANE, title: 'Room', focus: true })
+      const shown = await $.ui.open({ id: PANE, title: 'Room', focus: true }).catch(() => null)
       if (said) cfg = await apply($, cfg, { chat: true })
+      if (shown && shown.isPlaced) return { text: 'Room is open beside the chat.' }
+      // This app can't put a pane beside the chat: chat right here instead.
+      cfg = await apply($, cfg, { chat: true })
       return { text: describe(cfg) }
     }
     if (/^test$/i.test(said)) {
