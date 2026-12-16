@@ -329,7 +329,7 @@ export const register: Register = (on) => {
       <Box flexDirection="column">
         <Box flexDirection="column" paddingBottom={1}>
           <Text bold wrap="truncate-end"># {name}</Text>
-          <Text dimColor wrap="truncate-end">{people.length ? people.join(', ') + ', you' : 'Just you so far'}</Text>
+          <Text dimColor wrap="truncate-end">{people.length ? people.join(', ') + ', you' : 'No one else has written yet'}</Text>
           <Text wrap="truncate-end"><Text color={CLAY}>● </Text><Text dimColor>Your Claude is reading along{list.length ? ' · ' + list.length + ' for you' : ''}{view.summary ? ' · ' + view.summary : ''}</Text></Text>
           {view.error !== '' && <Text color="red" wrap="wrap">{view.error}</Text>}
         </Box>
@@ -450,6 +450,11 @@ async function start($: $) {
   }
   const roomId = me.roomId
   await update($, room, (v) => ({ ...v, roomId, name: me ? me.room : '', error: '' }))
+  // Show the last few messages, so the chat opens with what was said, not empty.
+  if (conn) {
+    const back = await conn.read(Math.max(0, me.lastSeq - 25)).catch(() => null)
+    if (back && !('error' in back)) await addToFeed($, back.messages.filter((m) => m.to === 'all' || m.to === me!.name))
+  }
   await status($)
   loop = $.clock.every(POLL_MS, () => void tick($))
   void tick($)
