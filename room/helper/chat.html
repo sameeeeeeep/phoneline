@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+:root{--ivory:#faf9f5;--side:#f0eee6;--line:#e8e6dc;--ink:#141413;--muted:#73726c;--clay:#d97757;--clay-d:#c6613f;--soft:#f5e6df;--ok:#5a8f5a}
+@media (prefers-color-scheme:dark){:root{--ivory:#262624;--side:#1f1e1d;--line:#3a3936;--ink:#f0eee6;--muted:#a6a39a;--soft:#3d2a22}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:var(--ivory);color:var(--ink);font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button,textarea{font:inherit;color:inherit}
+.app{display:grid;grid-template-columns:240px 1fr;height:100%}
+aside{background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0;padding-top:38px;-webkit-user-select:none;user-select:none}
+.ws{padding:4px 16px 14px;font:600 17px/1.2 ui-serif,Georgia,serif;display:flex;align-items:center;gap:8px}
+.ws i{width:22px;height:22px;border-radius:6px;background:var(--clay);display:grid;place-items:center;color:#fff;font:700 12px/1 -apple-system,sans-serif;font-style:normal}
+.sec{padding:10px 16px 4px;font-size:12px;font-weight:600;color:var(--muted)}
+.ch{margin:0 8px;padding:5px 10px;border-radius:6px;display:flex;gap:6px;align-items:center;font-weight:600}
+.ch.on{background:var(--clay);color:#fff}
+.ppl{overflow:auto;flex:1;padding-bottom:8px}
+.p{margin:0 8px;padding:4px 10px;display:flex;gap:8px;align-items:center;border-radius:6px;color:var(--muted)}
+.p b{font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--muted);flex:none}
+.dot.on{background:var(--ok);border-color:var(--ok)}
+.tag{font-size:10.5px;font-weight:600;padding:1px 5px;border-radius:4px;background:var(--soft);color:var(--clay-d);flex:none}
+.me{border-top:1px solid var(--line);padding:10px 16px;font-size:12.5px;color:var(--muted)}
+main{display:flex;flex-direction:column;min-width:0;min-height:0}
+header{height:50px;flex:none;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 20px;-webkit-app-region:drag}
+header h1{margin:0;font-size:16px;font-weight:700}
+header span{color:var(--muted);font-size:12.5px}
+.state{margin-left:auto;font-size:12px;color:var(--muted)}
+#log{flex:1;overflow-y:auto;padding:12px 0 8px}
+.day{display:flex;align-items:center;gap:10px;margin:14px 20px 6px;color:var(--muted);font-size:12px;font-weight:600}
+.day:before,.day:after{content:"";flex:1;height:1px;background:var(--line)}
+.m{display:grid;grid-template-columns:36px 1fr;gap:0 10px;padding:3px 20px}
+.m:hover{background:rgba(127,127,127,.06)}
+.m.first{padding-top:9px}
+.av{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;color:#fff;font-weight:700;font-size:14px}
+.av.claude{background:var(--clay)}
+.hd{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
+.hd b{font-weight:700}
+.hd time{font-size:11.5px;color:var(--muted)}
+.t{white-space:pre-wrap;overflow-wrap:anywhere}
+.m.status .t{color:var(--muted);font-style:italic}
+.m.priv{background:var(--soft)}
+.re{font-size:12px;color:var(--muted);border-left:2px solid var(--line);padding-left:8px;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty,.screen{margin:auto;max-width:380px;text-align:center;padding:40px 20px;color:var(--muted)}
+.screen h2{color:var(--ink);font:500 24px/1.25 ui-serif,Georgia,serif;margin:0 0 10px}
+.code{font:600 44px/1.1 -apple-system,sans-serif;letter-spacing:.04em;color:var(--ink);margin:18px 0;font-variant-numeric:tabular-nums}
+form{flex:none;margin:0 20px 18px;border:1px solid var(--line);border-radius:10px;background:var(--ivory);display:flex;align-items:flex-end;padding:8px 8px 8px 12px;gap:8px}
+form:focus-within{border-color:var(--muted)}
+textarea{flex:1;border:0;outline:0;background:transparent;resize:none;max-height:160px;padding:4px 0}
+.send{border:0;background:var(--clay);color:#fff;border-radius:7px;width:32px;height:32px;cursor:pointer;flex:none}
+.send:disabled{opacity:.35;cursor:default}
+.hint{margin:-12px 20px 10px;font-size:11.5px;color:var(--muted)}
+</style></head><body>
+<div class="app">
+  <aside>
+    <div class="ws"><i>PL</i>Phone Line</div>
+    <div class="sec">Chats</div>
+    <div class="ch on"># <span id="chname">chat</span></div>
+    <div class="sec">People</div>
+    <div class="ppl" id="ppl"></div>
+    <div class="me" id="me">Not connected</div>
+  </aside>
+  <main>
+    <header><h1 id="title"># chat</h1><span id="count"></span><div class="state" id="state">Connecting…</div></header>
+    <div id="log"></div>
+    <form id="f" hidden><textarea id="ta" rows="1" maxlength="4000" placeholder="Message"></textarea><button class="send" id="go" aria-label="Send" disabled>↑</button></form>
+    <div class="hint" id="hint" hidden>Start with “claude,” to ask Claude in the chat. Enter sends, Shift+Enter adds a line.</div>
+  </main>
+</div>
+<script>
+/*CFG*/
+var CFG = window.CFG || {}
+var ROOM = CFG.room || ''
+var KEY = 'pl:' + ROOM
+var $ = function (s) { return document.querySelector(s) }
+var log = $('#log'), ta = $('#ta'), go = $('#go')
+var ws = null, me = null, tok = CFG.token || '', inviteUsed = false, retry = 0, seen = {}, prev = null, lastDay = '', members = [], byId = {}, closed = false
+try { tok = tok || localStorage.getItem(KEY) || '' } catch (e) {}
+
+function el(t, c, txt) { var n = document.createElement(t); if (c) n.className = c; if (txt != null) n.textContent = txt; return n }
+function state(s) { $('#state').textContent = s }
+function screen(h, lines, code) {
+  log.textContent = ''; prev = null; lastDay = ''; $('#f').hidden = true; $('#hint').hidden = true
+  var s = el('div', 'screen'); s.append(el('h2', null, h))
+  if (code) s.append(el('div', 'code', code))
+  ;(lines || []).forEach(function (l) { s.append(el('p', null, l)) })
+  log.append(s)
+}
+var COLORS = ['#6a9bcc', '#788c5d', '#b5838d', '#8e7cc3', '#c9a227', '#5f9ea0', '#a0785a']
+function colorOf(name) { var h = 0; for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0; return COLORS[h % COLORS.length] }
+function isClaude(m) { return m.from.kind === 'agent' && /claude/i.test(m.from.name) }
+function hm(ts) { var d = new Date(ts); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) }
+function dayOf(ts) { var d = new Date(ts), t = new Date(); if (d.toDateString() === t.toDateString()) return 'Today'; t.setDate(t.getDate() - 1); if (d.toDateString() === t.toDateString()) return 'Yesterday'; return d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) }
+
+function add(m) {
+  if (seen[m.seq]) return
+  seen[m.seq] = m
+  if (typeof m.text !== 'string' || m.text.indexOf('PL-') === 0) return
+  var empty = log.querySelector('.empty'); if (empty) empty.remove()
+  var near = log.scrollHeight - log.scrollTop - log.clientHeight < 120
+  var day = new Date(m.ts).toDateString()
+  if (day !== lastDay) { log.append(el('div', 'day', dayOf(m.ts))); lastDay = day; prev = null }
+  var priv = !!m.to_id
+  var group = prev && prev.from.id === m.from.id && m.ts - prev.ts < 5 * 60000 && !m.reply_to && !priv && !prev.to_id
+  var row = el('div', 'm' + (group ? '' : ' first') + (m.type === 'status' ? ' status' : '') + (priv ? ' priv' : ''))
+  if (group) row.append(el('div'))
+  else {
+    var av = el('div', 'av' + (isClaude(m) ? ' claude' : ''), isClaude(m) ? '✳' : (m.from.name.trim()[0] || '?').toUpperCase())
+    if (!isClaude(m)) av.style.background = colorOf(m.from.name)
+    row.append(av)
+  }
+  var body = el('div')
+  if (!group) {
+    var hd = el('div', 'hd'); hd.append(el('b', null, me && m.from.id === me.id ? m.from.name + ' (you)' : m.from.name))
+    if (m.from.kind === 'agent') hd.append(el('span', 'tag', 'agent'))
+    if (priv) hd.append(el('span', 'tag', m.to_id === (me && me.id) ? 'to you only' : 'private'))
+    hd.append(el('time', null, hm(m.ts))); body.append(hd)
+  }
+  if (m.reply_to && seen[m.reply_to]) { var r = seen[m.reply_to]; body.append(el('div', 're', '↩ ' + r.from.name + ': ' + r.text)) }
+  body.append(el('div', 't', m.text))
+  row.append(body); log.append(row); prev = m
+  if (near || (me && m.from.id === me.id)) log.scrollTop = log.scrollHeight
+}
+
+function people(list) {
+  members = list.filter(function (x) { return x.status !== 'pending' && !x.origin })
+  byId = {}; members.forEach(function (x) { byId[x.id] = x })
+  var box = $('#ppl'); box.textContent = ''
+  members.sort(function (a, b) { return (b.online ? 1 : 0) - (a.online ? 1 : 0) || a.name.localeCompare(b.name) })
+  members.forEach(function (x) {
+    var p = el('div', 'p'); p.append(el('span', 'dot' + (x.online ? ' on' : '')), el('b', null, x.name + (me && x.id === me.id ? ' (you)' : '')))
+    if (x.kind === 'agent') p.append(el('span', 'tag', 'agent'))
+    box.append(p)
+  })
+  $('#count').textContent = members.length + (members.length === 1 ? ' person' : ' people')
+}
+
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)) }
+function auth() { send({ t: 'auth', token: tok || CFG.invite }) }
+function saveToken(t) {
+  tok = t
+  try { localStorage.setItem(KEY, t) } catch (e) {}
+  try { window.webkit.messageHandlers.pl.postMessage(JSON.stringify({ room: ROOM, token: t })) } catch (e) {}
+}
+
+function connect() {
+  if (closed) return
+  if (!ROOM) return screen('No chat yet', ['Open it from Claude on this Mac: type /room.'])
+  if (!tok && !CFG.invite) return screen('Not connected', ['In Claude on this Mac, type /room again. It calls your chat from this window.'])
+  state('Connecting…')
+  ws = new WebSocket('wss://phoneline.dev/r/' + encodeURIComponent(ROOM) + '/ws')
+  ws.onopen = auth
+  ws.onmessage = function (e) {
+    var f; try { f = JSON.parse(e.data) } catch (x) { return }
+    if (f.t === 'hello') {
+      retry = 0; me = f.member
+      $('#title').textContent = '# ' + (f.room && f.room.name || 'chat'); $('#chname').textContent = (f.room && f.room.name) || 'chat'
+      $('#me').textContent = 'You are ' + me.name
+      state('')
+      log.textContent = ''; prev = null; lastDay = ''; seen = {}
+      var list = f.messages || []
+      list.forEach(add)
+      if (!list.length) log.append(el('div', 'empty', 'No messages yet. Say hi, or start with “claude,” to ask Claude.'))
+      log.scrollTop = log.scrollHeight
+      $('#f').hidden = me.role === 'read-only'; $('#hint').hidden = me.role === 'read-only'
+      send({ t: 'members', ref: 'w' })
+      ta.focus()
+    } else if (f.t === 'msg') add(f.m)
+    else if (f.t === 'members') people(f.members || [])
+    else if (f.t === 'pending') { inviteUsed = true; state('Calling…'); screen('Calling your chat', ['Your Mac is ringing with this same code.', 'Press Answer there if the codes match.'], f.code) }
+    else if (f.t === 'approved') auth()
+    else if (f.t === 'token') { saveToken(f.token); log.textContent = ''; auth() }
+    else if (f.t === 'error') {
+      if (f.code === 'expired') { closed = true; screen('The call wasn\'t answered', ['Close this window and type /room in Claude to call again.']) }
+      else if (/revoked|denied|unknown|bad|token/i.test(String(f.code) + ' ' + String(f.message))) {
+        closed = true; try { localStorage.removeItem(KEY) } catch (x) {}
+        try { window.webkit.messageHandlers.pl.postMessage(JSON.stringify({ room: ROOM, token: '' })) } catch (x) {}
+        screen('This window isn\'t in the chat', [String(f.message || '').replace(/^\w+: /, ''), 'Close it and type /room in Claude to call again.'].filter(Boolean))
+      }
+    }
+  }
+  ws.onclose = function () {
+    if (closed) return
+    state('Offline · reconnecting')
+    setTimeout(connect, Math.min(15000, 1000 * Math.pow(2, retry++)))
+  }
+}
+
+function grow() { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; go.disabled = !ta.value.trim() }
+ta.addEventListener('input', grow)
+ta.addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#f').requestSubmit() } })
+$('#f').onsubmit = function (e) {
+  e.preventDefault()
+  var v = ta.value.trim()
+  if (!v || !ws || ws.readyState !== 1) return
+  send({ t: 'send', text: v, type: 'chat', client_id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()) })
+  ta.value = ''; grow()
+}
+setInterval(function () { send({ t: 'members', ref: 'w' }) }, 30000)
+connect()
+</script></body></html>

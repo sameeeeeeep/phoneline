@@ -46,7 +46,7 @@ export const register: Register = (on) => {
       await $.command.register({
         name: 'room',
         description: 'Claude mode for your Phone Line room. Say what you want: "share that I\'m vegetarian", "drafts only", "off"',
-        argumentHint: '[chat | chat off | test | float | add <name> | on | off | handle | drafts | share <fact> | unshare <n> | me <your name> | anything]',
+        argumentHint: '[pane | chat | chat off | test | float | add <name> | on | off | handle | drafts | share <fact> | unshare <n> | me <your name> | anything]',
         immediate: true,
       })
       await $.tool.register({
@@ -84,10 +84,15 @@ export const register: Register = (on) => {
   on('command.run', { command: 'room' }, async ($, e) => {
     const said = (e.args || '').trim()
     let cfg = await loadCfg($)
-    if (!said || /^chat$/i.test(said)) {
+    if (/^pane$/i.test(said) || !said || /^chat$/i.test(said)) {
       if (!cfg.on) cfg = await apply($, cfg, { on: true })
+      // On a Mac the chat is its own window, like Slack. /room pane keeps it in the sidebar.
+      if (!/^pane$/i.test(said)) {
+        const opened = await openWindow($)
+        if (opened) return { text: opened }
+      }
       const shown = await $.ui.open({ id: PANE, title: 'Room', focus: true }).catch(() => null)
-      if (said) cfg = await apply($, cfg, { chat: true })
+      if (/^chat$/i.test(said)) cfg = await apply($, cfg, { chat: true })
       if (shown && shown.isPlaced) return { text: 'Room is open beside the chat.' }
       // This app can't put a pane beside the chat: chat right here instead.
       cfg = await apply($, cfg, { chat: true })
@@ -500,12 +505,14 @@ async function tick($: $) {
     recent = [...recent, ...messages].slice(-60)
     let takeoverUntil = (await read($, room)).takeoverUntil
     // You, from your phone or the room page: your Claude steps back and only drafts for a while.
-    const isYou = (m: Msg) => m.kind !== 'agent' && ((cfg.me && m.from.toLowerCase() === cfg.me.toLowerCase()) || conn!.you.includes(m.memberId))
+    const seat = (await $.store.get('windowMember')) as string | undefined
+    const isYou = (m: Msg) => m.kind !== 'agent' && ((cfg.me && m.from.toLowerCase() === cfg.me.toLowerCase()) || conn!.you.includes(m.memberId) || m.memberId === seat)
     if (messages.some(isYou)) takeoverUntil = Date.now() + TAKEOVER_MS
     const fresh = forUs(messages, me).filter((m) => !isYou(m))
     // Someone in the room talking to Claude: Claude answers there itself.
     const myName = me.name.toLowerCase()
-    for (const m of fresh) {
+    // You too, from the chat window: "claude, …" there asks this Claude.
+    for (const m of forUs(messages, me)) {
       if (m.kind === 'agent') continue
       const t = m.text.trim()
       if (/^@?claude\b/i.test(t) || t.toLowerCase().includes('@' + myName) || t.toLowerCase().startsWith(myName)) askClaude($, m.from, t.replace(/^@?claude\b[,:]?\s*/i, ''))
@@ -731,6 +738,47 @@ async function decideJoin($: $, code: string, yes: boolean) {
   const r = await conn!.owner!(yes ? 'approve_request' : 'deny_request', { code: code.replace(/\s/g, '') })
   await update($, joins, (l) => l.filter((j) => j.code !== code))
   if (!r.isOk) $.ui.toast('The room didn\'t take that: ' + r.text.slice(0, 80))
+}
+
+// ── the chat window (a Mac) ──
+
+// Opens your chat as its own Mac window (helper/chat.js), the way Ask Notch draws its card. The first
+// time, the window calls your chat with a fresh invite and your Mac rings with its code; you Answer.
+// Resolves what to tell you, or null where there's no such window (not a Mac): then the sidebar.
+async function openWindow($: $): Promise<string | null> {
+  const sh = (script: string, args: string[] = [], stdin?: string) =>
+    $.process.run(['/bin/sh', '-c', script, 'sh', ...args], { timeoutMs: 8000, ...(stdin !== undefined ? { stdin } : {}) }).catch(() => null)
+  const helper = $.plugin.root + '/helper'
+  const mac = await sh('[ "$(uname)" = Darwin ] && [ -f "$1/chat.js" ] && echo yes', [helper])
+  if (!mac || mac.stdout.trim() !== 'yes') return null
+  if (!(await joined($)) || !me) return 'Can\'t reach your chat right now, so the window didn\'t open. Try /room again in a minute.'
+  const has = await sh('grep -qF "\\"room\\":\\"$1\\"" "$HOME/.phoneline/chat-token.json" 2>/dev/null && echo yes', [me.roomId])
+  const spec: Record<string, string> = { room: me.roomId }
+  let calling = false
+  if (!has || has.stdout.trim() !== 'yes') {
+    if (!conn?.owner) return 'Your chat window needs to call in once, and only the chat\'s owner can let it in. Use /room pane for now.'
+    const cfg = await loadCfg($)
+    const base = cfg.me || 'Me'
+    let made: { token: string; id: string; name: string } | null = null
+    for (const name of [base, base + ' on Mac', base + ' on Mac 2', base + ' on Mac 3']) {
+      const r = await conn.owner('invite', { display_name: name, role: 'member', kind: 'human' })
+      const token = /Token \(secret\):\s*(\S+)/.exec(r.text)?.[1]
+      const id = /member_id ([0-9a-f]+)/.exec(r.text)?.[1]
+      if (r.isOk && token && id) { made = { token, id, name }; break }
+      if (!/already used/i.test(r.text)) return 'Couldn\'t open the chat window: ' + r.text.slice(0, 100)
+    }
+    if (!made) return 'Couldn\'t open the chat window: every name I tried is taken. Set yours with /room me <name>.'
+    spec.invite = made.token
+    await $.store.set('windowMember', made.id)
+    calling = true
+  }
+  const wrote = await sh('umask 077; mkdir -p "$HOME/.phoneline" && cat > "$HOME/.phoneline/chat-window.json"', [], JSON.stringify(spec))
+  if (!wrote) return 'Couldn\'t open the chat window.'
+  await sh('nohup /usr/bin/osascript -l JavaScript "$1/chat.js" "$1" >/dev/null 2>&1 &', [helper])
+  if (!calling) return 'Your chat is open in its own window.'
+  // It calls right away: look for the call soon, not on the next slow check.
+  for (const ms of [3000, 8000, 15000, 30000]) $.clock.after(ms, () => void checkJoins($))
+  return 'Your chat window is calling your chat. Your Mac rings with a code: press Answer if the window shows the same code. After that it opens straight away.'
 }
 
 // ── settings ──
