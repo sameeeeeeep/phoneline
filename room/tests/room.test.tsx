@@ -33,6 +33,13 @@ test('skips our own messages and ones sent privately to someone else', () => {
   expect(forUs([...fresh, ours, private_], me).map((m) => m.seq)).toEqual([41, 42])
 })
 
+test('a page\'s job traffic in the room is never for us', () => {
+  const job: Msg = { seq: 45, from: 'dotmedia creators dashboard', kind: 'agent', memberId: 'dddd4444', to: 'all', type: 'chat', text: 'PL-JOB v1\n{"ref":"x","part":1}' }
+  const result: Msg = { seq: 46, from: 'Phone Line apps', kind: 'agent', memberId: 'eeee5555', to: 'all', type: 'chat', text: 'PL-RESULT v1 {}' }
+  const talk: Msg = { seq: 47, from: 'Riya', kind: 'person', memberId: 'bbbb2222', to: 'all', type: 'chat', text: 'PL-Lounge at 8?' }
+  expect(forUs([job, result, talk], me).map((m) => m.seq)).toEqual([47])
+})
+
 const verdict = (actions: Verdict['actions']): Verdict => ({ summary: 'Dinner Friday, place open.', actions })
 const ask = { reply: '', question: '', options: [], why: '' }
 

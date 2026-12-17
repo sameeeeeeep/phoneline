@@ -52,8 +52,12 @@ export function textOf(result: { content?: readonly unknown[] }): string {
 }
 
 // Messages that are someone else's and meant for everyone or for us.
+// A page's jobs travel through the room as PL-JOB, PL-RESULT, PL-CANCEL, PL-LOG... lines between the page and the runner.
+// They are machine traffic, not people talking: never a card, never something for Claude to answer.
+export const isPageJob = (m: Msg) => /^PL-[A-Z]+\b/.test(m.text.trim())
+
 export function forUs(messages: Msg[], me: Me): Msg[] {
-  return messages.filter((m) => m.memberId !== me.memberId && (m.to === 'all' || m.to === me.name))
+  return messages.filter((m) => m.memberId !== me.memberId && (m.to === 'all' || m.to === me.name) && !isPageJob(m))
 }
 
 export const SYSTEM = [
