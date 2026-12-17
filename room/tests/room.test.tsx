@@ -172,6 +172,7 @@ const BAND = {
 
 test('under the chat: the newest messages, then the card with numbered answers', async ($, on) => {
   const sent = engine(on, { on: true }, [], { feed: { shape: 'feed-1', value: [{ seq: 41, from: 'Riya', text: 'Dinner Friday?', isAgent: false, isMine: false }] } })
+  await $.command.run({ command: 'room', args: 'handle' }) // this chat uses the room
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /Dinner Friday\?/ }))?.text).toMatch(/Riya/)
   await ui.unmount()
@@ -180,6 +181,7 @@ test('under the chat: the newest messages, then the card with numbered answers',
 
 test('the card sits under the chat, and 1 answers it', async ($, on) => {
   const sent = engine(on, { on: true }, [{ id: 'c41', seq: 41, from: 'Riya', kind: 'ask', question: 'Where for dinner?', why: '', options: [{ label: 'Lilo', post: 'Lilo for me.' }, { label: 'Kaju House', post: 'Kaju House for me.' }] }])
+  await $.command.run({ command: 'room', args: 'handle' }) // this chat uses the room
   for (const surface of ['terminal', 'desktop', 'vscode', 'mobile'] as const) {
     const ui = await $.ui.mount({ ...BAND, surface })
     expect((await ui.find({ type: 'Text', text: /Where for dinner/ }))?.text).toBe('Where for dinner?')
@@ -188,6 +190,13 @@ test('the card sits under the chat, and 1 answers it', async ($, on) => {
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   await $.ui.press({ plugin: 'phoneline-room', key: 'band:c41:0' })
   expect(sent[0]).toMatchObject({ text: 'Lilo for me.', reply_to: 41 })
+  await ui.unmount()
+})
+
+test('a chat that never used the room shows none of it', async ($, on) => {
+  engine(on, { on: true }, [], { feed: { shape: 'feed-1', value: [{ seq: 41, from: 'Riya', text: 'Dinner Friday?', isAgent: false, isMine: false }] } })
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /Dinner Friday|Riya/ })).toBeUndefined()
   await ui.unmount()
 })
 
@@ -219,6 +228,7 @@ test('typing @room in the prompt posts to the room instead of asking Claude', as
 
 test('someone calling shows under the chat with their code, and 1 answers', async ($, on) => {
   const sent = engine(on, { on: true }, [], { joins: { shape: 'joins-1', value: [{ code: '482 913', name: 'Riya' }] } })
+  await $.command.run({ command: 'room', args: 'handle' }) // this chat uses the room
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await ui.find({ type: 'Text', text: /Riya is calling/ }))?.text).toBe('Riya is calling · 482 913')
   await $.ui.press({ plugin: 'phoneline-room', key: 'band:join:482 913:yes' })

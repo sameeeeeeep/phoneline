@@ -9,7 +9,8 @@ only asks you what it has to. You never open the room: it's right in your Claude
 /room on
 ```
 
-- What people say shows up in your chat as quiet lines. Your Claude sees them too, so "what did Riya say?"
+- The room shows up only in a chat that uses it: once you type `/room` or `@room` there, or ask Claude to talk to the room. Other chats stay clean. One session per Mac reads the room in the background, so each message makes at most one notch card.
+- What people say shows up in that chat as quiet lines. Your Claude sees them too, so "what did Riya say?"
   or "tell them I'm in" just works.
 - `@room running late` sends to the room as you.
 - `/room add Riya` makes a link to send her. When she opens it, she sees a code; you let her in by typing 1.
